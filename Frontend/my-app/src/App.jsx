@@ -83,7 +83,6 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-slate-900/80 px-6 py-4 backdrop-blur">
         <div>
           <h1 className="text-lg font-semibold tracking-tight text-white">
