@@ -1,7 +1,9 @@
 import express from "express";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
+import cors from "cors";
 
 const app = express();
+app.use(cors());
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
 const builder = new XMLBuilder({ format: true, ignoreAttributes: false, attributeNamePrefix: "@_" });
 
