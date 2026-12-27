@@ -1,13 +1,21 @@
+
 import { useState } from "react";
-import "tailwindcss";
 
 const API_URL = "http://localhost:3000/convert";
 
+const formats = ["json", "xml", "yaml", "toon"];
+
+const contentTypes = {
+  json: "application/json",
+  xml: "application/xml",
+  yaml: "text/yaml",
+  toon: "text/toon",
+};
 
 export default function App() {
   const [from, setFrom] = useState("json");
   const [to, setTo] = useState("xml");
-  const [input, setInput] = useState();
+  const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -25,246 +33,302 @@ export default function App() {
     setCopied(false);
 
     try {
-      const data = from === "json" ? JSON.parse(input) : input;
+      // Prepare the request body
+      let requestBody = input;
 
-      const res = await fetch(API_URL, {
+      if (from === "json") {
+        requestBody = JSON.stringify(JSON.parse(input));
+      }
+
+      // from and to are query parameters
+      const params = new URLSearchParams({ from, to });
+      const url = `${API_URL}?${params.toString()}`;
+
+      const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to, data }),
+        headers: {
+          "Content-Type": contentTypes[from],
+        },
+        body: requestBody,
       });
 
       const text = await res.text();
+
       if (!res.ok) {
-        throw new Error(text || `Request failed with status ${res.status}`);
+        let message = text;
+
+        try {
+          const errorData = JSON.parse(text);
+          message = errorData.error || text;
+        } catch {
+          // Keep original error text
+        }
+
+        throw new Error(message || `Request failed: ${res.status}`);
       }
 
+      // Format JSON output
       if (to === "json") {
-        try {
-          setOutput(JSON.stringify(JSON.parse(text), null, 2));
-        } catch {
-          setOutput(text);
-        }
+        setOutput(JSON.stringify(JSON.parse(text), null, 2));
       } else {
         setOutput(text);
       }
+
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Conversion failed");
+      setError(
+          err instanceof Error ? err.message : "Conversion failed"
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handleSwap = () => {
-    if (to === "yaml") return;
-    const prevFrom = from;
+    if (loading) return;
+
+    const previousFrom = from;
+
     setFrom(to);
-    setTo(prevFrom);
+    setTo(previousFrom);
+
     if (output && !error) {
       setInput(output);
       setOutput("");
+      setError("");
     }
   };
 
   const handleCopy = async () => {
     if (!output) return;
-    await navigator.clipboard.writeText(output);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
 
-  const handleKeyDown = (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-      e.preventDefault();
-      handleConvert();
+    try {
+      await navigator.clipboard.writeText(output);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError("Unable to copy output.");
     }
   };
 
-  const lineCount = (text) => (text ? text.split("\n").length : 0);
+  const handleSample = () => {
+    const samples = {
+      json: `[
+  {
+    "firstName": "Oussama",
+    "lastName": "Ouachou"
+  },
+  {
+    "firstName": "Ahmed",
+    "lastName": "Sefrioui"
+  }
+]`,
+      xml: `<students>
+  <student>
+    <firstName>Oussama</firstName>
+    <lastName>Ouachou</lastName>
+  </student>
+  <student>
+    <firstName>Ahmed</firstName>
+    <lastName>Sefrioui</lastName>
+  </student>
+</students>`,
+      yaml: `students:
+  - firstName: Oussama
+    lastName: Ouachou
+  - firstName: Ahmed
+    lastName: Sefrioui`,
+      toon: `students[2]{firstName,lastName}:
+  Oussama,Ouachou
+  Ahmed,Sefrioui`,
+    };
+
+    setInput(samples[from]);
+    setOutput("");
+    setError("");
+  };
+
+  const lineCount = (text) =>
+      text ? text.split("\n").length : 0;
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-slate-900/80 px-6 py-4 backdrop-blur">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-white">
-            Data Exchange Converter
-          </h1>
-          <p className="text-xs text-slate-400">
-            JSON, XML, and YAML &bull; Press{" "}
-            <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-200">
-              Ctrl
-            </kbd>{" "}
-            +{" "}
-            <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-200">
-              Enter
-            </kbd>{" "}
-            to convert
-          </p>
-        </div>
+      <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleSwap}
-            disabled={to === "yaml" || loading}
-            title={
-              to === "yaml"
-                ? "Swap is available for JSON ↔ XML"
-                : "Swap input and output"
-            }
-            className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            ⇄ Swap
-          </button>
-
-          <button
-            type="button"
-            onClick={handleConvert}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading && (
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-            )}
-            {loading ? "Converting..." : "Convert"}
-          </button>
-        </div>
-      </header>
-
-      {/* Main Split Workspace */}
-      <main className="grid flex-1 grid-cols-1 gap-5 p-6 lg:grid-cols-2">
-        {/* Left Pane: Input */}
-        <section className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/90 px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <label
-                htmlFor="from-format"
-                className="text-xs font-semibold uppercase tracking-wider text-slate-400"
-              >
-                From
-              </label>
-              <select
-                id="from-format"
-                value={from}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setFrom(next);
-                  if (next === "xml" && to === "xml") setTo("json");
-                  if (next === "json" && to === "json") setTo("xml");
-                }}
-                className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-sm font-medium text-white outline-none focus:border-indigo-500"
-              >
-                <option value="json">JSON</option>
-                <option value="xml">XML</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setInput();
-                  setError("");
-                }}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
-              >
-                Sample
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setInput("");
-                  setError("");
-                }}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
-              >
-                Clear
-              </button>
-            </div>
+        {/* Header */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-slate-900/80 px-6 py-4">
+          <div>
+            <h1 className="text-lg font-semibold text-white">
+              Data Exchange Converter
+            </h1>
+            <p className="text-xs text-slate-400">
+              JSON, XML, YAML and TOON
+            </p>
           </div>
 
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={`Write ${from.toUpperCase()} here...`}
-            spellCheck={false}
-            className="flex-1 resize-none bg-slate-950/60 p-4 font-mono text-sm leading-relaxed text-slate-100 placeholder-slate-500 outline-none focus:bg-slate-950"
-          />
+          <div className="flex items-center gap-2.5">
+            <button
+                type="button"
+                onClick={handleSwap}
+                disabled={loading}
+                className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-40"
+            >
+              ⇄ Swap
+            </button>
 
-          <div className="flex items-center justify-between border-t border-slate-800 px-4 py-2 text-xs text-slate-400">
+            <button
+                type="button"
+                onClick={handleConvert}
+                disabled={loading}
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-500 disabled:opacity-60"
+            >
+              {loading ? "Converting..." : "Convert"}
+            </button>
+          </div>
+        </header>
+
+        {/* Workspace */}
+        <main className="grid flex-1 grid-cols-1 gap-5 p-6 lg:grid-cols-2">
+
+          {/* Input */}
+          <section className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold uppercase text-slate-400">
+                  From
+                </label>
+
+                <select
+                    value={from}
+                    onChange={(e) => {
+                      setFrom(e.target.value);
+                      setOutput("");
+                      setError("");
+                    }}
+                    className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-white"
+                >
+                  {formats.map((format) => (
+                      <option key={format} value={format}>
+                        {format.toUpperCase()}
+                      </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                    onClick={handleSample}
+                    className="rounded-md px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
+                >
+                  Sample
+                </button>
+
+                <button
+                    onClick={() => {
+                      setInput("");
+                      setOutput("");
+                      setError("");
+                    }}
+                    className="rounded-md px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                    handleConvert();
+                  }
+                }}
+                placeholder={`Write ${from.toUpperCase()} here...`}
+                spellCheck={false}
+                className="min-h-[300px] flex-1 resize-none bg-slate-950/60 p-4 font-mono text-sm leading-relaxed text-slate-100 outline-none"
+            />
+
+            <div className="flex justify-between border-t border-slate-800 px-4 py-2 text-xs text-slate-400">
             <span>
-              {lineCount(input)} lines &bull; {input?.length} chars
+              {lineCount(input)} lines • {input.length} chars
             </span>
-            <span className="uppercase text-slate-500">{from}</span>
-          </div>
-        </section>
-
-        {/* Right Pane: Output */}
-        <section
-          className={`flex min-h-[380px] flex-col overflow-hidden rounded-xl border bg-slate-900 shadow-sm ${
-            error ? "border-rose-500/60" : "border-slate-800"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/90 px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <label
-                htmlFor="to-format"
-                className="text-xs font-semibold uppercase tracking-wider text-slate-400"
-              >
-                To
-              </label>
-              <select
-                id="to-format"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-sm font-medium text-white outline-none focus:border-indigo-500"
-              >
-                <option value="xml">XML</option>
-                <option value="json">JSON</option>
-                <option value="yaml">YAML</option>
-              </select>
+              <span className="uppercase">{from}</span>
             </div>
+          </section>
 
-            <div className="flex items-center gap-2">
-              {error ? (
-                <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-xs font-medium text-rose-300">
+          {/* Output */}
+          <section
+              className={`flex min-h-[380px] flex-col overflow-hidden rounded-xl border bg-slate-900 ${
+                  error ? "border-rose-500/60" : "border-slate-800"
+              }`}
+          >
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold uppercase text-slate-400">
+                  To
+                </label>
+
+                <select
+                    value={to}
+                    onChange={(e) => {
+                      setTo(e.target.value);
+                      setOutput("");
+                      setError("");
+                    }}
+                    className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-white"
+                >
+                  {formats.map((format) => (
+                      <option key={format} value={format}>
+                        {format.toUpperCase()}
+                      </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+
+                {error ? (
+                    <span className="text-xs text-rose-300">
                   Error
                 </span>
-              ) : output ? (
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                ) : output ? (
+                    <span className="text-xs text-emerald-300">
                   Converted
                 </span>
-              ) : null}
+                ) : null}
 
-              <button
-                type="button"
-                onClick={handleCopy}
-                disabled={!output}
-                className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {copied ? "Copied!" : "Copy"}
-              </button>
+                <button
+                    onClick={handleCopy}
+                    disabled={!output}
+                    className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs hover:bg-slate-700 disabled:opacity-40"
+                >
+                  {copied ? "Copied!" : "Copy"}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <textarea
-            value={error || output}
-            readOnly
-            placeholder="Converted output will appear here..."
-            spellCheck={false}
-            className={`flex-1 resize-none bg-slate-950/60 p-4 font-mono text-sm leading-relaxed placeholder-slate-500 outline-none ${
-              error ? "text-rose-300" : "text-emerald-200"
-            }`}
-          />
+            <textarea
+                value={error || output}
+                readOnly
+                placeholder="Converted output will appear here..."
+                spellCheck={false}
+                className={`min-h-[300px] flex-1 resize-none bg-slate-950/60 p-4 font-mono text-sm leading-relaxed outline-none ${
+                    error ? "text-rose-300" : "text-emerald-200"
+                }`}
+            />
 
-          <div className="flex items-center justify-between border-t border-slate-800 px-4 py-2 text-xs text-slate-400">
+            <div className="flex justify-between border-t border-slate-800 px-4 py-2 text-xs text-slate-400">
             <span>
-              {lineCount(output)} lines &bull; {output.length} chars
+              {lineCount(output)} lines • {output.length} chars
             </span>
-            <span className="uppercase text-slate-500">{to}</span>
-          </div>
-        </section>
-      </main>
-    </div>
+              <span className="uppercase">{to}</span>
+            </div>
+          </section>
+
+        </main>
+      </div>
   );
 }

@@ -1,27 +1,23 @@
 {
   "name": "api-starter",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Data format converter API",
+  "main": "src/server.js",
+  "type": "module",
   "scripts": {
-    "dev": "tsx watch src/app.ts",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node dist/app.js"
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@types/cors": "^2.8.19",
+    "@toon-format/toon": "^4.4.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "fast-xml-parser": "^5.12.1"
-  },
-  "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/node": "^26.6.12",
-    "tsx": "^4.23.16",
-    "typescript": "^7.1.2"
+    "fast-xml-parser": "^5.12.2",
+    "xmllint-wasm": "^5.3.0",
+    "yaml": "^2.9.1"
   }
 }
